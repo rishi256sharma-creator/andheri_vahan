@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<!-- Created by Rishi Sharma -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>VAHAN Registrations Dashboard</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+<style>
+:root{--bg:#0d0f14;--card:#161a22;--line:#272d39;--ink:#f2f4f8;--mute:#98a1b3;
+  --blue:#3987e5;--green:#199e70;--amber:#c98500;--violet:#9085e9;--red:#e66767;
+  --spring:cubic-bezier(.34,1.56,.64,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px 16px 40px}
+main{max-width:1100px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+h1{font-size:clamp(22px,4vw,32px);letter-spacing:-.02em}
+.sub{color:var(--mute);font-size:13px}
+.actions,.filters{display:flex;flex-wrap:wrap;gap:10px}
+button{font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:10px 16px;cursor:pointer;transition:transform .25s var(--spring),border-color .2s,background .2s}
+button:hover{transform:translateY(-4px) scale(1.05);border-color:var(--blue)}
+button:active{transform:translateY(1px) scale(.92);transition-duration:.08s}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+button.primary{background:var(--blue);border-color:var(--blue);color:#06101f;animation:hop 2.4s infinite}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button[hidden]{display:none}
+@keyframes hop{0%,70%,100%{translate:0 0}78%{translate:0 -9px}86%{translate:0 0}92%{translate:0 -4px}}
+.filters{margin-bottom:16px;align-items:center}
+#status{min-height:22px;margin-bottom:10px;font-size:13px;color:var(--mute)}
+#status.err{color:var(--red)}
+#status.ok{color:#4ccf9f}
+.grid{display:grid;gap:14px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-bottom:14px}
+.panels{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;animation:pop .6s var(--spring) both;min-width:0}
+.kpi{transition:transform .3s var(--spring),border-color .2s}
+.kpi:hover{transform:translateY(-6px) rotate(-1deg);border-color:var(--blue)}
+.kpi b{display:block;font-size:44px;line-height:1.15;letter-spacing:-.03em}
+.kpi span{color:var(--mute);font-size:13px}
+.wide{grid-column:1/-1}
+h2{font-size:15px;margin-bottom:14px}
+h2 small{color:var(--mute);font-weight:400;margin-left:6px}
+@keyframes pop{from{opacity:0;transform:translateY(30px) scale(.9)}to{opacity:1;transform:none}}
+.days{display:flex;gap:4px;align-items:flex-end;height:210px;overflow-x:auto;padding-top:6px}
+.day{flex:1;min-width:26px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px;
+  background:none;border:0;border-radius:6px;padding:0;font-weight:400}
+.day:hover{transform:none}
+.day i{width:100%;max-width:34px;border-radius:4px 4px 0 0;background:var(--blue);height:0;transition:height .8s var(--spring),filter .2s}
+.day:hover i{filter:brightness(1.4)}
+.day em{font-style:normal;font-size:12px}
+.day span{font-size:11px;color:var(--mute)}
+.day.dim i{opacity:.3}
+.row{display:grid;grid-template-columns:minmax(0,42%) 1fr 34px;gap:10px;align-items:center;width:100%;background:none;border:0;border-radius:8px;
+  padding:5px 4px;font-weight:400;text-align:left}
+.row:hover{transform:translateX(6px)}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.row i{display:block;height:12px;width:0;border-radius:0 4px 4px 0;transition:width .8s var(--spring)}
+.row em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.row.dim{opacity:.35}
+.row.sel{background:var(--line)}
+.scroll{max-height:330px;overflow-y:auto;overflow-x:hidden}
+footer{color:var(--mute);font-size:12px;margin-top:20px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1 id="title">VAHAN Registrations</h1>
+      <p class="sub" id="asof"></p>
+    </div>
+    <div class="actions">
+      <button class="primary" id="uploadBtn">Upload today's file</button>
+      <button id="saveBtn">Download updated dashboard</button>
+      <button id="resetBtn" hidden>Back to published data</button>
+      <input type="file" id="file" accept=".xls,.xlsx" hidden>
+    </div>
+  </header>
+  <p id="status" role="status" aria-live="polite"></p>
+  <div class="filters" id="filters"></div>
+  <section class="grid kpis">
+    <div class="card kpi"><b data-kpi="total">0</b><span>Registrations</span></div>
+    <div class="card kpi"><b data-kpi="latest">0</b><span id="latestLabel">Latest day</span></div>
+    <div class="card kpi"><b data-kpi="avg">0</b><span>Average per registration day</span></div>
+    <div class="card kpi"><b data-kpi="private">0</b><span>Non-Transport</span></div>
+    <div class="card kpi"><b data-kpi="transport">0</b><span>Transport</span></div>
+  </section>
+  <section class="grid panels">
+    <div class="card wide"><h2>Registrations by day<small>click a bar to filter</small></h2><div class="days" id="days"></div></div>
+    <div class="card"><h2>Models</h2><div class="scroll" id="model"></div></div>
+    <div class="card"><h2>Team leaders</h2><div class="scroll" id="tl"></div></div>
+    <div class="card"><h2>Executives</h2><div class="scroll" id="exec"></div></div>
+    <div class="card"><h2>Insurance</h2><div class="scroll" id="insurer"></div></div>
+    <div class="card wide"><h2>Type code<small>as written in the file</small></h2><div id="type"></div></div>
+  </section>
+  <footer>Customer names, order numbers, VINs, chassis, engine and vehicle registration numbers are never stored or published by this page. Uploaded files are read inside your browser and are not sent anywhere.</footer>
+</main>
+
+<script type="application/json" id="data">{"savedAt":"2026-12-24T06:36:59.000Z","file":"VAHAN_DATA-Andheri_24122026.xls","rows":[["2026-12-01","NEW BREZZA","SHRIKANTH SHETTY","AKSHAY AKESH GAIKWAD","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-01","WagonR","RAMESH RAMCHANDRA PRAJAPATI","SUCHIT HARISHCHANDRA PAVASHE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-01","NEW ERTIGA","NAMRATHA SALIAN","MANISH SURESH YADAV","Transport","SELF","S","Andheri","DEC'26"],["2026-12-04","EECO","VIRENDRA ARVIND DHAIRYAWAN","ABHISHEK SHUKLA","Transport","SELF","S","Andheri","DEC'26"],["2026-12-04","NEW BREZZA","RAMESH RAMCHANDRA PRAJAPATI","NARESH RAMESH BODAKE","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-04","WagonR","RAVI KANYAHLAL VERMA","LLOYD VALERIAN PEREIRA","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-04","Dazzling New Dzire","RAMESH RAMCHANDRA PRAJAPATI","NARESH RAMESH BODAKE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-04","Dazzling New Dzire","VIRENDRA ARVIND DHAIRYAWAN","ABHISHEK SHUKLA","Non-Transport","CHOLA MS","P","Andheri","DEC'26"],["2026-12-05","VICTORIS","VIRENDRA ARVIND DHAIRYAWAN","ABHISHEK SHUKLA","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-05","VICTORIS","VINAYAK GAJANAN KADAM","SHASHIKANT GANPAT GAIKWAD","Non-Transport","RGIC","P","Andheri","DEC'26"],["2026-12-07","NEW ERTIGA","VIRENDRA ARVIND DHAIRYAWAN","ABHISHEK SHUKLA","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-07","EECO","VINAYAK GAJANAN KADAM","SHAILESH MOHE","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-07","VICTORIS","RAVI KANYAHLAL VERMA","HAMZA HAFIZULLAHU KHAN","Non-Transport","MAGMA","P","Andheri","DEC'26"],["2026-12-07","NEW ERTIGA","NAMRATHA SALIAN","PRABHAKAR VIJAY KELJI","Non-Transport","MAGMA","P","Andheri","DEC'26"],["2026-12-07","NEW CELERIO","VIRENDRA ARVIND DHAIRYAWAN","SACHIN N CHAVRE","Non-Transport","ICICI","P","Andheri","DEC'26"],["2026-12-07","NEW BREZZA","VIRENDRA ARVIND DHAIRYAWAN","GOPAL DHONDU MASULKAR","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-08","EECO","SHRIKANTH SHETTY","SHAMSHUDDIN N NAIK","Transport","IIFCO","P","Andheri","DEC'26"],["2026-12-08","NEW ERTIGA","SHRIKANTH SHETTY","SWAPNIL PATIL","Non-Transport","ICICI","P","Andheri","DEC'26"],["2026-12-08","NEW ERTIGA","SHRIKANTH SHETTY","ANIL KESHAVDUTT SHARMA","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-08","EECO","VIRENDRA ARVIND DHAIRYAWAN","SACHIN N CHAVRE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-09","Dazzling New Dzire","NAMRATHA SALIAN","SACHIN ROHIDAS GURAV","Transport","NIA","P","Andheri","DEC'26"],["2026-12-09","NEW BREZZA","NAMRATHA SALIAN","PRABHAKAR VIJAY KELJI","Non-Transport","SELF","S","Andheri","DEC'26"],["2026-12-09","NEW BREZZA","VINAYAK GAJANAN KADAM","SHAILESH MOHE","Non-Transport","RGIC","P","Andheri","DEC'26"],["2026-12-09","NEW ERTIGA","VIRENDRA ARVIND DHAIRYAWAN","ABHISHEK SHUKLA","Non-Transport","DIGIT","P","Andheri","DEC'26"],["2026-12-09","NEW ERTIGA","VINAYAK GAJANAN KADAM","SHASHIKANT GANPAT GAIKWAD","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-10","NEW BREZZA","VIRENDRA ARVIND DHAIRYAWAN","ABHISHEK SHUKLA","Non-Transport","DIGIT","P","Andheri","DEC'26"],["2026-12-10","NEW BREZZA","VIRENDRA ARVIND DHAIRYAWAN","ABHISHEK SHUKLA","Non-Transport","ICICI","P","Andheri","DEC'26"],["2026-12-10","WagonR","VIRENDRA ARVIND DHAIRYAWAN","SACHIN N CHAVRE","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-10","NEW CELERIO","SHRIKANTH SHETTY","SHAMSHUDDIN N NAIK","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-10","WagonR","RAVI KANYAHLAL VERMA","RAHUL V JAGTAP","Non-Transport","CHOLA MS","P","Andheri","DEC'26"],["2026-12-11","VICTORIS","VIRENDRA ARVIND DHAIRYAWAN","ABHISHEK SHUKLA","Non-Transport","SELF","S","Andheri","DEC'26"],["2026-12-11","WagonR","RAMESH RAMCHANDRA PRAJAPATI","MAHENDRA ABHIMAN MANKAR","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-11","WagonR","RAVI KANYAHLAL VERMA","DIVYA NIRAJ TIWARI","Non-Transport","CHOLA MS","P","Andheri","DEC'26"],["2026-12-11","EECO","RAVI KANYAHLAL VERMA","RAHUL V JAGTAP","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-12","NEW ALTO K10","JINAL JAYESH DALAL","ONKAR SHAMSUNDER PATIL","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-12","NEW BREZZA","JINAL JAYESH DALAL","ASHUTOSH DAGADE","Non-Transport","DIGIT","P","Andheri","DEC'26"],["2026-12-12","WagonR","NAMRATHA SALIAN","PRABHAKAR VIJAY KELJI","Non-Transport","RGIC","P","Andheri","DEC'26"],["2026-12-12","WagonR","NAMRATHA SALIAN","PRABHAKAR VIJAY KELJI","Non-Transport","RGIC","P","Andheri","DEC'26"],["2026-12-14","Dazzling New Dzire","RAVI KANYAHLAL VERMA","LLOYD VALERIAN PEREIRA","Transport","NIA","P","Andheri","DEC'26"],["2026-12-14","Dazzling New Dzire","RAMESH RAMCHANDRA PRAJAPATI","SUCHIT HARISHCHANDRA PAVASHE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-14","WagonR","VIRENDRA ARVIND DHAIRYAWAN","SACHIN N CHAVRE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-14","NEW BREZZA","JINAL JAYESH DALAL","DEVANG RAJESH PADHIYAR","Non-Transport","DIGIT","P","Andheri","DEC'26"],["2026-12-14","WagonR","JINAL JAYESH DALAL","HITESH MANOHAR MOKASHI","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-14","SUPER CARRY","NAMRATHA SALIAN","SACHIN ROHIDAS GURAV","Transport","NIA","P","Andheri","DEC'26"],["2026-12-14","Dazzling New Dzire","RAMESH RAMCHANDRA PRAJAPATI","SUCHIT HARISHCHANDRA PAVASHE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-14","VICTORIS","SHRIKANTH SHETTY","ANIL KESHAVDUTT SHARMA","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-14","NEW BREZZA","RAVI KANYAHLAL VERMA","RAHUL V JAGTAP","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-14","NEW ERTIGA","VIRENDRA ARVIND DHAIRYAWAN","SACHIN N CHAVRE","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-15","NEW ERTIGA","NAMRATHA SALIAN","PANKAJ BALWANTRAJ DUBEY","Transport","MAGMA","P","Andheri","DEC'26"],["2026-12-15","Dazzling New Dzire","VIRENDRA ARVIND DHAIRYAWAN","ABHISHEK SHUKLA","Transport","NIA","P","Andheri","DEC'26"],["2026-12-15","Epic New Swift","NAMRATHA SALIAN","PRABHAKAR VIJAY KELJI","Non-Transport","LGI","N","Andheri","DEC'26"],["2026-12-15","Dazzling New Dzire","NAMRATHA SALIAN","PANKAJ BALWANTRAJ DUBEY","Transport","NIA","P","Andheri","DEC'26"],["2026-12-15","Dazzling New Dzire","RAVI KANYAHLAL VERMA","SACHIN ANANT KASARE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-15","WagonR","VINAYAK GAJANAN KADAM","MAHENDRA MAHADEV AMBRE","Transport","MAGMA","P","Andheri","DEC'26"],["2026-12-15","NEW BREZZA","SHRIKANTH SHETTY","SHAMSHUDDIN N NAIK","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-15","WagonR","JINAL JAYESH DALAL","ASHUTOSH DAGADE","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-15","VICTORIS","JINAL JAYESH DALAL","ASHUTOSH DAGADE","Non-Transport","ZURICH KOTAK","N","Andheri","DEC'26"],["2026-12-15","NEW ERTIGA","SHRIKANTH SHETTY","RAGHUNATH NARAYAN RANDIVE","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-15","WagonR","VINAYAK GAJANAN KADAM","SHASHIKANT GANPAT GAIKWAD","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-15","S-PRESSO","NAMRATHA SALIAN","RASANA VICKY BAMLANI","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-15","NEW BREZZA","JINAL JAYESH DALAL","ONKAR SHAMSUNDER PATIL","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-16","NEW ERTIGA","SHRIKANTH SHETTY","SHAMSHUDDIN N NAIK","Transport","MAGMA","P","Andheri","DEC'26"],["2026-12-16","NEW ERTIGA","VIRENDRA ARVIND DHAIRYAWAN","SACHIN N CHAVRE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-16","Dazzling New Dzire","RAVI KANYAHLAL VERMA","LLOYD VALERIAN PEREIRA","Transport","NIA","P","Andheri","DEC'26"],["2026-12-16","NEW ALTO K10","VINAYAK GAJANAN KADAM","SHAILESH MOHE","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-16","VICTORIS","VIRENDRA ARVIND DHAIRYAWAN","SACHIN N CHAVRE","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-17","WagonR","NAMRATHA SALIAN","SACHIN ROHIDAS GURAV","Transport","MAGMA","P","Andheri","DEC'26"],["2026-12-17","VICTORIS","SHRIKANTH SHETTY","SWAPNIL PATIL","Non-Transport","DIGIT","P","Andheri","DEC'26"],["2026-12-17","NEW CELERIO","RAVI KANYAHLAL VERMA","HAMZA HAFIZULLAHU KHAN","Non-Transport","ICICI","P","Andheri","DEC'26"],["2026-12-18","WagonR","VINAYAK GAJANAN KADAM","SHAILESH MOHE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-18","VICTORIS","JINAL JAYESH DALAL","DEVANG RAJESH PADHIYAR","Non-Transport","SELF","S","Andheri","DEC'26"],["2026-12-18","EECO","SHRIKANTH SHETTY","SWAPNIL PATIL","Transport","IIFCO","P","Andheri","DEC'26"],["2026-12-18","VICTORIS","VINAYAK GAJANAN KADAM","SHAILESH MOHE","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-18","Dazzling New Dzire","SHRIKANTH SHETTY","SHAMSHUDDIN N NAIK","Transport","NIA","P","Andheri","DEC'26"],["2026-12-18","NEW BREZZA","SHRIKANTH SHETTY","SHAMSHUDDIN N NAIK","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-18","NEW CELERIO","NAMRATHA SALIAN","MANISH SURESH YADAV","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-18","VICTORIS","RAVI KANYAHLAL VERMA","DIVYA NIRAJ TIWARI","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-19","WagonR","VINAYAK GAJANAN KADAM","MAHENDRA MAHADEV AMBRE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-19","NEW ERTIGA","NAMRATHA SALIAN","SACHIN ROHIDAS GURAV","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-21","NEW BREZZA","VINAYAK GAJANAN KADAM","SHAILESH MOHE","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-21","VICTORIS","NAMRATHA SALIAN","PANKAJ BALWANTRAJ DUBEY","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-21","NEW BREZZA","SHRIKANTH SHETTY","AKSHAY AKESH GAIKWAD","Non-Transport","SELF","S","Andheri","DEC'26"],["2026-12-21","Epic New Swift","SHRIKANTH SHETTY","SWAPNIL PATIL","Non-Transport","DIGIT","P","Andheri","DEC'26"],["2026-12-21","Dazzling New Dzire","VIRENDRA ARVIND DHAIRYAWAN","UJWALA KOLI","Transport","NIA","P","Andheri","DEC'26"],["2026-12-21","Dazzling New Dzire","RAMESH RAMCHANDRA PRAJAPATI","SUCHIT HARISHCHANDRA PAVASHE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-21","NEW ERTIGA","VIRENDRA ARVIND DHAIRYAWAN","ABHISHEK SHUKLA","Non-Transport","MAGMA","P","Andheri","DEC'26"],["2026-12-21","NEW BREZZA","VIRENDRA ARVIND DHAIRYAWAN","SACHIN N CHAVRE","Non-Transport","ICICI","P","Andheri","DEC'26"],["2026-12-21","NEW BREZZA","JINAL JAYESH DALAL","ASHUTOSH DAGADE","Non-Transport","DIGIT","P","Andheri","DEC'26"],["2026-12-21","VICTORIS","SHRIKANTH SHETTY","SWAPNIL PATIL","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-22","EECO","VINAYAK GAJANAN KADAM","MAHENDRA MAHADEV AMBRE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-22","Dazzling New Dzire","RAMESH RAMCHANDRA PRAJAPATI","SUCHIT HARISHCHANDRA PAVASHE","Transport","NIA","P","Andheri","DEC'26"],["2026-12-22","VICTORIS","RAMESH RAMCHANDRA PRAJAPATI","NARESH RAMESH BODAKE","Non-Transport","ICICI","P","Andheri","DEC'26"],["2026-12-22","WagonR","JINAL JAYESH DALAL","ONKAR SHAMSUNDER PATIL","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-22","Dazzling New Dzire","VINAYAK GAJANAN KADAM","SHRADHA OMKAR PANDEY","Transport","NIA","P","Andheri","DEC'26"],["2026-12-22","Dazzling New Dzire","NAMRATHA SALIAN","PRABHAKAR VIJAY KELJI","Transport","NIA","P","Andheri","DEC'26"],["2026-12-22","Dazzling New Dzire","SHRIKANTH SHETTY","SWAPNIL PATIL","Transport","NIA","P","Andheri","DEC'26"],["2026-12-22","NEW ERTIGA","VINAYAK GAJANAN KADAM","MAHENDRA MAHADEV AMBRE","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-22","WagonR","NAMRATHA SALIAN","SACHIN ROHIDAS GURAV","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-22","NEW ERTIGA","RAVI KANYAHLAL VERMA","DIVYA NIRAJ TIWARI","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-22","Epic New Swift","SHRIKANTH SHETTY","RAGHUNATH NARAYAN RANDIVE","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-22","VICTORIS","SHRIKANTH SHETTY","AKSHAY AKESH GAIKWAD","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-22","VICTORIS","VINAYAK GAJANAN KADAM","SHRADHA OMKAR PANDEY","Non-Transport","RSA","P","Andheri","DEC'26"],["2026-12-23","NEW ERTIGA","SHRIKANTH SHETTY","SWAPNIL PATIL","Transport","NIA","P","Andheri","DEC'26"],["2026-12-23","NEW ERTIGA","RAVI KANYAHLAL VERMA","RAHUL V JAGTAP","Transport","NIA","P","Andheri","DEC'26"],["2026-12-23","Epic New Swift","SHRIKANTH SHETTY","ANIL KESHAVDUTT SHARMA","Non-Transport","HDFC ERGO","P","Andheri","DEC'26"],["2026-12-23","WagonR","VIRENDRA ARVIND DHAIRYAWAN","GOPAL DHONDU MASULKAR","Transport","NIA","P","Andheri","DEC'26"],["2026-12-23","NEW ERTIGA","RAVI KANYAHLAL VERMA","DIVYA NIRAJ TIWARI","Non-Transport","BAJAJ","P","Andheri","DEC'26"],["2026-12-23","NEW ERTIGA","RAVI KANYAHLAL VERMA","RAHUL V JAGTAP","Non-Transport","RGIC","P","Andheri","DEC'26"],["2026-12-23","WagonR","RAMESH RAMCHANDRA PRAJAPATI","NARESH RAMESH BODAKE","Transport","NIA","P","Andheri","DEC'26"]]}</script>
+<script>
+"use strict";
+// Page source captured before anything is drawn, used by "Download updated dashboard".
+const SOURCE = "<!DOCTYPE html>\n<!-- Created by Rishi Sharma -->\n" + document.documentElement.outerHTML;
+const KEY = "vahan-dashboard";
+const published = JSON.parse(document.getElementById("data").textContent);
+
+// Each stored row holds only these fields, in this order.
+const F = {date:0, model:1, tl:2, exec:3, cls:4, insurer:5, type:6, location:7, month:8};
+const PANELS = {model:"var(--blue)", tl:"var(--green)", exec:"var(--violet)", insurer:"var(--amber)", type:"var(--blue)"};
+
+let data = published;
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved && saved.rows && saved.savedAt > published.savedAt) data = saved;
+} catch (e) {}
+
+let filters = {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const nice = iso => iso ? +iso.slice(8) + " " + MONTHS[+iso.slice(5,7) - 1] : "unknown";
+
+function count(rows, col) {
+  const m = new Map();
+  rows.forEach(r => m.set(r[col], (m.get(r[col]) || 0) + 1));
+  return m;
+}
+// Rows passing every active filter, optionally ignoring one (so a chart keeps its other bars).
+function pick(skip) {
+  return data.rows.filter(r => Object.entries(filters).every(([k, v]) => k === skip || r[F[k]] === v));
+}
+function toggle(key, value) {
+  if (filters[key] === value) delete filters[key]; else filters[key] = value;
+  render();
+}
+
+function countUp(el, to, decimals) {
+  const from = parseFloat(el.textContent) || 0, start = performance.now();
+  cancelAnimationFrame(el._raf);
+  const step = now => {
+    const t = Math.min((now - start) / 900, 1), v = from + (to - from) * (1 - Math.pow(1 - t, 3));
+    el.textContent = v.toFixed(decimals);
+    if (t < 1) el._raf = requestAnimationFrame(step);
+  };
+  el._raf = requestAnimationFrame(step);
+}
+
+// Reuses existing bar elements so that they spring from the old size to the new one.
+function bars(box, entries, cls, html, apply) {
+  const old = new Map([...box.children].map(n => [n.dataset.key, n]));
+  const nodes = entries.map(([key, n]) => {
+    let el = old.get(key);
+    if (!el) {
+      el = document.createElement("button");
+      el.className = cls;
+      el.dataset.key = key;
+    }
+    if (el.dataset.n !== String(n)) { el.innerHTML = html(key, n, el); el.dataset.n = n; }
+    return [el, key, n];
+  });
+  box.replaceChildren(...nodes.map(x => x[0]));
+  box.offsetHeight; // force layout so the transition runs
+  nodes.forEach(x => apply(...x));
+}
+
+function render() {
+  const rows = pick(), all = data.rows;
+  const locations = [...new Set(all.map(r => r[F.location]))].filter(Boolean);
+  const months = [...new Set(all.map(r => r[F.month]))].filter(Boolean);
+  const dates = [...new Set(all.map(r => r[F.date]))].filter(Boolean).sort();
+  const last = dates[dates.length - 1];
+
+  $("title").textContent = [locations.join(" + "), "Registrations", months.join(" + ")].filter(Boolean).join(" ");
+  $("asof").textContent = "Data up to " + nice(last) + " · " + data.file;
+  $("resetBtn").hidden = data === published;
+
+  const filterBtn = (label, on, fn) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.className = on ? "on" : "";
+    b.setAttribute("aria-pressed", on);
+    b.onclick = fn;
+    return b;
+  };
+  const chips = [filterBtn("All", !Object.keys(filters).length, () => { filters = {}; render(); })];
+  ["Non-Transport", "Transport"].forEach(c => chips.push(filterBtn(c, filters.cls === c, () => toggle("cls", c))));
+  if (locations.length > 1) locations.forEach(l => chips.push(filterBtn(l, filters.location === l, () => toggle("location", l))));
+  Object.entries(filters).filter(([k]) => k !== "cls" && k !== "location")
+    .forEach(([k, v]) => chips.push(filterBtn((k === "date" ? nice(v) : v) + "  ✕", true, () => toggle(k, v))));
+  $("filters").replaceChildren(...chips);
+
+  const byDate = count(rows, F.date), byClass = count(rows, F.cls);
+  const activeDays = [...byDate.keys()].filter(Boolean).length;
+  const kpi = (name, v, d = 0) => countUp(document.querySelector(`[data-kpi="${name}"]`), v, d);
+  kpi("total", rows.length);
+  kpi("latest", byDate.get(last) || 0);
+  kpi("avg", activeDays ? rows.filter(r => r[F.date]).length / activeDays : 0, 1);
+  kpi("private", byClass.get("Non-Transport") || 0);
+  kpi("transport", byClass.get("Transport") || 0);
+  $("latestLabel").textContent = "On " + nice(last) + " (latest day)";
+
+  const perDay = count(pick("date"), F.date);
+  const dayMax = Math.max(1, ...perDay.values());
+  bars($("days"), dates.map(d => [d, perDay.get(d) || 0]), "day",
+    (d, n) => `<em>${n}</em><i></i><span>${+d.slice(8)}</span>`,
+    (el, d, n) => {
+      el.title = nice(d) + ": " + n + " registrations";
+      el.classList.toggle("dim", !!filters.date && filters.date !== d);
+      el.querySelector("i").style.height = (n / dayMax * 150) + "px";
+      el.onclick = () => toggle("date", d);
+    });
+
+  Object.entries(PANELS).forEach(([key, color]) => {
+    const list = [...count(pick(key), F[key])].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const max = list.length ? list[0][1] : 1;
+    bars($(key), list, "row",
+      (name, n) => `<span title="${esc(name)}">${esc(name)}</span><div><i style="background:${color}"></i></div><em>${n}</em>`,
+      (el, name, n) => {
+        el.classList.toggle("sel", filters[key] === name);
+        el.classList.toggle("dim", !!filters[key] && filters[key] !== name);
+        el.querySelector("i").style.width = (n / max * 100) + "%";
+        el.onclick = () => toggle(key, name);
+      });
+  });
+}
+
+// ---------- reading an uploaded file ----------
+const clean = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+const head = v => clean(v).toUpperCase().replace(/[^A-Z]/g, "");
+
+function toISO(v) {
+  const pad = n => String(n).padStart(2, "0");
+  if (typeof v === "number") return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
+  const s = clean(v);
+  let m = s.match(/^(\d{1,2})[-\/ ]([A-Za-z]{3})[A-Za-z]*[-\/ ](\d{4})/);
+  if (m) {
+    const i = MONTHS.findIndex(x => x.toLowerCase() === m[2].toLowerCase());
+    if (i >= 0) return `${m[3]}-${pad(i + 1)}-${pad(m[1])}`;
+  }
+  m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/); // day-month-year
+  if (m) return `${m[3]}-${pad(m[2])}-${pad(m[1])}`;
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[0] : "";
+}
+
+// Takes each sheet as an array of rows and returns the stored rows.
+function extract(sheets) {
+  const names = {date:["REGISTRATIONDT","REGISTRATIONDATE"], model:["MODEL"], tl:["TLNAME"],
+    exec:["EXCUTIVENAME","EXECUTIVENAME"], cls:["VEHICLECLASS"], insurer:["INSURANCE"], type:["TYPE"],
+    location:["LOCATION"], month:["MONTH"]};
+  for (const grid of sheets) {
+    const h = grid.findIndex(r => r.some(c => head(c) === "MODEL") && r.some(c => names.date.includes(head(c))));
+    if (h < 0) continue;
+    const cols = grid[h].map(head);
+    const at = {};
+    Object.keys(names).forEach(k => at[k] = cols.findIndex(c => names[k].includes(c)));
+    return grid.slice(h + 1).filter(r => clean(r[at.model])).map(r => {
+      const get = k => at[k] < 0 ? "" : clean(r[at[k]]);
+      const out = [];
+      out[F.date] = at.date < 0 ? "" : toISO(r[at.date]);
+      out[F.model] = get("model");
+      out[F.tl] = get("tl") || "Not filled";
+      out[F.exec] = get("exec") || "Not filled";
+      const cls = get("cls");
+      out[F.cls] = /^non/i.test(cls) ? "Non-Transport" : /^transport/i.test(cls) ? "Transport" : "Not filled";
+      out[F.insurer] = get("insurer") || "Not filled";
+      out[F.type] = get("type") || "Not filled";
+      out[F.location] = get("location");
+      out[F.month] = get("month");
+      return out;
+    });
+  }
+  throw new Error("No sheet has both a 'Model' and a 'Registration Dt.' column.");
+}
+
+function say(text, kind) {
+  $("status").textContent = text;
+  $("status").className = kind || "";
+}
+
+$("uploadBtn").onclick = () => $("file").click();
+$("file").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    if (!window.XLSX) throw new Error("The Excel reader did not load. Check your internet connection and reload the page.");
+    say("Reading " + file.name + "…");
+    const book = XLSX.read(await file.arrayBuffer(), {type:"array"});
+    const rows = extract(book.SheetNames.map(n => XLSX.utils.sheet_to_json(book.Sheets[n], {header:1, raw:true, defval:""})));
+    if (!rows.length) throw new Error("The file has column headings but no registrations.");
+    const before = data.rows.length;
+    data = {savedAt: new Date().toISOString(), file: file.name, rows};
+    filters = {};
+    let note = `Updated: ${rows.length} registrations (was ${before}).`;
+    try { localStorage.setItem(KEY, JSON.stringify(data)); }
+    catch (err) { note += " This browser could not save it, so download the dashboard before closing."; }
+    say(note + " Only you can see this until you download the dashboard and put it on GitHub.", "ok");
+    render();
+  } catch (err) {
+    say("Could not read " + file.name + ". " + err.message + " The dashboard was not changed.", "err");
+  }
+};
+
+$("saveBtn").onclick = () => {
+  const json = JSON.stringify(data).replace(/</g, "\\u003c");
+  const html = SOURCE.replace(/(<script type="application\/json" id="data">)[\s\S]*?(<\/script>)/, (m, a, b) => a + json + b);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([html], {type:"text/html"}));
+  a.download = "index.html";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  say("Downloaded index.html. Replace the old one in your GitHub repository with it.", "ok");
+};
+
+$("resetBtn").onclick = () => {
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  data = published;
+  filters = {};
+  say("Showing the published data again.");
+  render();
+};
+
+render();
+</script>
+</body>
+</html>
